@@ -16,13 +16,15 @@
 //               sites/<lang>-ui.json (static texts) and i18n-<lang>.js (app texts)
 // site.json "data": "fr" takes data/fr/*.json instead of the Portuguese data.
 // No dependencies; Node 18+.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, mkdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 
 const [site = "madeira", out = "_site"] = process.argv.slice(2);
 const root = new URL("..", import.meta.url).pathname;
 const SHARED = ["index.html", "app.js", "i18n-pt.js", "i18n-fr.js", "style.css", "vendor", "img", "robots.txt", "sitemap.xml", "manifest.webmanifest"];
+// IndexNow key (see scripts/indexnow.mjs), served at the root of every site.
+for (const f of readdirSync(root)) if (/^[0-9a-f]{32}\.txt$/.test(f)) SHARED.push(f);
 const LANGS = { pt: "pt-PT", fr: "fr-FR" };
 const cfg = site === "madeira" ? {} : JSON.parse(readFileSync(join(root, "sites", site, "site.json"), "utf8"));
 

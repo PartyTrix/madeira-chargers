@@ -80,3 +80,16 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Ask Bing & co. to recrawl after the daily data refresh. chargeportugal.com
+  # and fastchargefrance.com redeploy every 15 min, so they pick up the same
+  # data shortly; the ping only asks for a recrawl.
+  indexnow:
+    needs: deploy
+    if: always() && needs.deploy.result == 'success' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - run: node scripts/indexnow.mjs madeirachargers.com chargeportugal.com fastchargefrance.com
