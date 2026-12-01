@@ -47,6 +47,8 @@ GitHub Pages serves one custom domain per repo, so chargeportugal.com is publish
 
 **PartyTrix/chargefrance** publishes it: it holds only `sites/france/deploy.yml` (as `.github/workflows/deploy.yml`). Every 15 minutes it checks out this repo, rebuilds the charger data once a day (cached in between), fetches the live status, builds and deploys. This repo's own workflow checks that the France site still builds, using a small sample in `scripts/test/`. GoatCounter page views for France show under `/france/`.
 
+**Stats events** (GoatCounter, all cookie-free): every event starts with the site (`madeira/`, `portugal/`, `france/`). `open/map|list|route|link` = how a charger card was opened; `charger/<region>-<ultra|fast|slow>` and `network/<operator>` = what kind; `charger-id/<id>` = which one; `navigate-google|apple|waze`, `open-miio`, `gmaps-route`, `share-stops`, `ko-fi` = taps; `location-found|declined|denied|unavailable` = location outcome; `near-me`, `search`, `route`, `filter-*`, `plug/*`, `band-*` = tools used; `engaged` = first tap/key/scroll on a visit; `browser-lang/<xx>` = browser language; `installed-app` = opened from the home screen; `load-failed` = charger data didn't load.
+
 ## Prices
 
 The price shown is the **operator's (OPC) price** published on the National Access Point for the charger's most powerful socket, turned into one comparable **≈ €/kWh** figure: per-minute and start fees are spread over a typical 20 kWh top-up (11 kW on AC, up to 75 kW on DC). Colours are quartiles of the prices in the charger's own region, so green means "cheap for Madeira" (or the Azores, or the mainland).
