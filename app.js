@@ -170,11 +170,12 @@
       startNearMe();
       const id = decodeURIComponent(location.hash.slice(1));
       const linked = id && state.all.find((c) => c.id === id);
-      if (linked) select(linked, { fly: true });
+      if (linked) select(linked, { fly: true, how: "link" });
       if (FR) loadFranceDetails();
     })
     .catch((e) => {
       console.error(e);
+      track("load-failed");
       $("list-title").textContent = tr`Couldn't load the chargers`;
       $("list").innerHTML = `<li class="empty"><span>${tr`Check your connection, then try again.`}</span>
         <button class="chip" id="retry">${tr`Try again`}</button></li>`;
@@ -182,6 +183,7 @@
     });
   track("pageview");
   if (viewParam) track("start-view", startView);
+  trackVisit();
 
   // France: data/chargers.json is compact (one array per station, shared
   // tables for operators and tariffs; see scripts/update-france.mjs). Turn it
@@ -516,7 +518,7 @@
       }),
       keyboard: true, title: c.title, riseOnHover: true, zIndexOffset: sel ? 1000 : 0,
     });
-    m.on("click", (e) => { L.DomEvent.stop(e); select(c); });
+    m.on("click", (e) => { L.DomEvent.stop(e); select(c, { how: "map" }); });
     m.addTo(layer);
   }
 
@@ -530,7 +532,7 @@
       bubblingMouseEvents: false, // a tap on a pin must not also count as a tap on the map
     });
     if (canHover) m.bindTooltip(`${esc(c.title)}${c.eff != null ? " · " + (c.isFree ? tr`Free` : priceTag(c) + "/kWh") : ""}`);
-    m.on("click", (e) => { L.DomEvent.stop(e); select(c); });
+    m.on("click", (e) => { L.DomEvent.stop(e); select(c, { how: "map" }); });
     m.addTo(layer);
   }
 
@@ -583,7 +585,7 @@
       </li>`).join("");
     const pick = (e) => {
       const li = e.target.closest(".row");
-      if (li) { state.returnTo = from; select(items[+li.dataset.i], { fly: true }); }
+      if (li) { state.returnTo = from; select(items[+li.dataset.i], { fly: true, how: from === "route-view" ? "route" : "list" }); }
     };
     list.onclick = pick;
     list.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } };
@@ -606,13 +608,13 @@
   }
 
   // ---------- detail ----------
-  function select(c, { fly = false } = {}) {
+  function select(c, { fly = false, how = "other" } = {}) {
     state.selected = c;
     history.replaceState(null, "", `#${encodeURIComponent(c.id)}`);
     if (fly) map.setView([c.lat, c.lon], Math.max(map.getZoom(), 15));
     render();
     showDetail(c);
-    track("charger", c.id);
+    trackCharger(c, how);
   }
 
   function navLinks(lat, lon, label, from) {
@@ -995,6 +997,7 @@
           btn.removeAttribute("aria-busy");
           const wasHelp = !$("help-view").hidden;
           setMe([pos.coords.latitude, pos.coords.longitude]);
+          track("location-found");
           if (wasHelp) { showView(state.route ? "route-view" : "list-view"); toast(tr`Found you`); setTimeout(() => toast(), 1800); }
           resolve(state.me);
         },
@@ -1690,13 +1693,40 @@
 
   // ---------- statistics ----------
   // GoatCounter's documented pixel endpoint: no cookies, no personal data.
+  // Events are counted per site ("madeira/near-me", "france/near-me"), since
+  // all three sites share one dashboard.
+  //
+  // Once per page load: the browser's language (to see which translations
+  // would help), whether it runs as an installed app, and "engaged" on the
+  // first tap, key or scroll, so visits that never touched the map show up.
+  function trackVisit() {
+    const lang = (navigator.language || "").slice(0, 2).toLowerCase();
+    if (/^[a-z]{2}$/.test(lang)) track("browser-lang", lang);
+    if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) track("installed-app");
+    const engaged = () => {
+      for (const t of ["pointerdown", "keydown", "wheel"]) document.removeEventListener(t, engaged, true);
+      track("engaged");
+    };
+    for (const t of ["pointerdown", "keydown", "wheel"]) document.addEventListener(t, engaged, true);
+  }
+  // A charger card opened: how it was found (map pin, list, route stops or a
+  // shared link), what kind of charger, and whose network. The charger's own
+  // id is kept too, to see the most looked-up places.
+  function trackCharger(c, how) {
+    track("open", how);
+    const speed = c.ultra ? "ultra" : c.fast ? "fast" : "slow";
+    track("charger", `${FR ? "" : (c.region || "other") + "-"}${speed}`);
+    const net = shortOp(c.operator || c.network || "");
+    if (net) track("network", net.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32));
+    track("charger-id", c.id);
+  }
   function track(event, detail) {
     if (!GOATCOUNTER) return;
     const isView = event === "pageview";
     const params = new URLSearchParams({
       // One GoatCounter dashboard for both sites: chargeportugal.com page
       // views are counted under /portugal/ so the two can be told apart.
-      p: isView ? (SITE === "madeira" ? "" : "/" + SITE) + location.pathname : `${event}${detail ? "/" + detail : ""}`,
+      p: isView ? (SITE === "madeira" ? "" : "/" + SITE) + location.pathname : `${SITE}/${event}${detail ? "/" + detail : ""}`,
       t: isView ? document.title : event,
       r: isView ? document.referrer : "",
       s: `${screen.width},${screen.height},${devicePixelRatio || 1}`,
